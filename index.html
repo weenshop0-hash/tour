@@ -672,6 +672,15 @@ a.inq-card:active{transform:scale(.97)}
 .clu-wrap{background:none;border:0}
 .clu{width:46px;height:46px;border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:800;background:radial-gradient(circle at 30% 25%,rgba(255,255,255,.55),var(--c) 60%);border:3px solid rgba(255,255,255,.85);box-shadow:0 6px 16px rgba(0,0,0,.45),0 0 0 6px color-mix(in srgb,var(--c) 30%,transparent);cursor:pointer;transition:transform .25s var(--spring)}
 .clu:hover{transform:scale(1.12)}.clu b{font-size:.95rem;text-shadow:0 1px 3px rgba(0,0,0,.5)}
+
+#dsb{position:fixed;bottom:18px;left:18px;z-index:90;display:flex;align-items:center;gap:8px;padding:7px 14px;border-radius:999px;font-size:12.5px;font-weight:600;color:#fff;background:rgba(20,28,44,.62);border:1px solid rgba(255,255,255,.3);box-shadow:0 8px 24px rgba(0,0,0,.35);backdrop-filter:blur(14px) saturate(160%);-webkit-backdrop-filter:blur(14px) saturate(160%);max-width:calc(100vw - 36px);direction:rtl}
+#dsb .dsd{width:9px;height:9px;border-radius:50%;flex:none;background:#9aa4b2}
+#dsb[data-s=saving]{border-color:#f59e0b}#dsb[data-s=saving] .dsd{background:#f59e0b;animation:dspulse 1s ease-in-out infinite}
+#dsb[data-s=ok]{border-color:#34d399}#dsb[data-s=ok] .dsd{background:#34d399}
+#dsb[data-s=fail]{border-color:#f87171;cursor:pointer}#dsb[data-s=fail] .dsd{background:#f87171}
+#dsb[data-s=off]{cursor:pointer}
+#dsb button{all:unset;cursor:pointer;color:#e6bd6e;font-weight:700;padding:0 4px}#dsb button[hidden]{display:none}
+@keyframes dspulse{50%{opacity:.35}}@media(prefers-reduced-motion:reduce){#dsb .dsd{animation:none!important}}
 </style>
 </head>
 <body data-theme="night">
@@ -1085,12 +1094,17 @@ const DEFAULT_KPIS=[
  {id:'eta',label:'متوسط زمن الوصول من مسقط',icon:'clock',kind:'eta',color:'#e0505a'}
 ];
 const saved=store.get(KEY,null)||window.__SEED||{};
-/* Google Drive: ضع رابط /exec هنا ليُستخدم افتراضيًا في أي جهاز، أو الصقه من نافذة «Drive» (يُحفظ على الجهاز) */
-const DRV_DEFAULT_URL='https://script.google.com/macros/s/AKfycbxfLZOU_yz0cfBfb4gegqgd37HT8ehqsNCTfsKDyDAYvtl9egf84SU76PhrkALMe9bhtA/exec';
-const DRV_RE=/^https:\/\/script\.google\.com\/(macros\/s\/|a\/)[^\s]+\/exec$/;
-const drv=Object.assign({url:'',autoLoad:true,autoSave:true,ver:''},saved.drive||{});
-if(!DRV_RE.test(drv.url||''))drv.url=DRV_DEFAULT_URL;
-const drvOn=()=>DRV_RE.test(drv.url||'');
+/* Google Drive (مزامنة تلقائية): الرابط والرمز يُحفظان في localStorage فقط ولا يدخلان الملف المنزَّل.
+   لربط كل المتصفحات: افتح الملف بـ Notepad، ابحث عن DRV_PRESET وضع الرابط والرمز بين علامتي الاقتباس ثم احفظ بترميز UTF-8 (لا ترسل الملف لأحد بعد ذلك). */
+const DRV_PRESET={url:'https://script.google.com/macros/s/AKfycby5Lzy4XM2nuwVTSVbQ3PaAE8doBZdfTmTzzsgeyikdBHaf_bQFtHFwlCn0uDVCJooAwg/exec',token:'Mar1time-Dash-8472-xKq27'};
+const DRV_RE=/^https:\/\/script\.google(usercontent)?\.com\/\S+$/;
+const lsx={get(k){try{return localStorage.getItem(k)||''}catch(e){return''}},set(k,v){try{v?localStorage.setItem(k,v):localStorage.removeItem(k)}catch(e){}}};
+const DU={get:()=>lsx.get(KEY+'-drv-url'),set:v=>lsx.set(KEY+'-drv-url',v)};
+const TK={get:()=>lsx.get(KEY+'-drv-token'),set:v=>lsx.set(KEY+'-drv-token',v)};
+const DRV_AUTO={get:()=>lsx.get(KEY+'-drv-auto')!=='0',set:v=>lsx.set(KEY+'-drv-auto',v?'':'0')};
+if(DRV_PRESET.url&&!DU.get())DU.set(DRV_PRESET.url);
+if(DRV_PRESET.token&&!TK.get())TK.set(DRV_PRESET.token);
+const drvOn=()=>DRV_AUTO.get()&&DRV_RE.test(DU.get())&&!!TK.get();
 let sites=(saved.sites&&saved.sites.length?saved.sites:(drvOn()?[]:BASE_SITES)).map(s=>Object.assign({photos:[],web:'',wa:'',ig:''},s));
 let kpis=saved.kpis&&saved.kpis.length?saved.kpis:DEFAULT_KPIS.map(k=>Object.assign({},k));
 let customIcons=saved.icons||{};
@@ -1110,9 +1124,9 @@ document.body.dataset.theme=theme;
 let admin=false;
 try{admin=sessionStorage.getItem('oman-admin')==='1'}catch(e){}
 function persist(noDrive){
-  const ok=store.set(KEY,{drive:drv,sites:sites.map(slim),kpis,icons:customIcons,theme,regions,favs:[...favs],seeded:1,types:customTypes,labels,baseVer:2,services:customServices,plan:myPlan,contact,tables:savedTables,meAv});
+  const ok=store.set(KEY,{sites:sites.map(slim),kpis,icons:customIcons,theme,regions,favs:[...favs],seeded:1,types:customTypes,labels,baseVer:2,services:customServices,plan:myPlan,contact,tables:savedTables,meAv});
   if(!ok)toast('تعذّر الحفظ الدائم (التخزين ممتلئ أو غير متاح) — التغييرات مؤقتة');
-  if(!noDrive)drvSchedule();
+  if(!noDrive&&window.DS&&!window.DS.applying){const c=drvCore();if(c!==lastCore){lastCore=c;window.DS.touch()}}
 }
 function prep(s){
   s.km=s.kmO>0?s.kmO:roadKm(MUSCAT.lat,MUSCAT.lng,s.lat,s.lng);
@@ -1485,8 +1499,7 @@ document.addEventListener('focusout',e=>{
 function buildStandalone(withData){
   const OP='<scr'+'ipt',CL='<\/scr'+'ipt>';
   let h=SRC_HTML.replace(new RegExp(OP+' id="seed-data">[\\s\\S]*?<\\/scr'+'ipt>\n?'),'');
-  const dv={url:drv.url,autoLoad:true,autoSave:false,ver:''};
-  const seed=JSON.stringify(withData?{drive:dv,sites:sites.map(slim),kpis,icons:customIcons,theme,regions,favs:[...favs],types:customTypes,labels,seeded:1,baseVer:2,services:customServices,plan:myPlan,contact,tables:savedTables,meAv}:{drive:dv,seeded:1,baseVer:2,theme}).replace(/</g,'\\u003c');
+  const seed=JSON.stringify(withData?{sites:sites.map(slim),kpis,icons:customIcons,theme,regions,favs:[...favs],types:customTypes,labels,seeded:1,baseVer:2,services:customServices,plan:myPlan,contact,tables:savedTables,meAv}:{seeded:1,baseVer:2,theme}).replace(/</g,'\\u003c');
   const i=h.indexOf(OP+'>\nconst SRC_HTML');
   return h.slice(0,i)+OP+' id="seed-data">window.__SEED='+seed+CL+'\n'+h.slice(i);
 }
@@ -1697,24 +1710,23 @@ function importForm(){
   });
 }
 
-/* ---------------- Google Drive: حفظ البيانات وجلبها (الصفحة خفيفة وبياناتها في Drive) ---------------- */
+/* ---------------- Google Drive: حفظ تلقائي ومزامنة (html-drive-autosync-v2) ---------------- */
 function slim(s){const o=Object.assign({},s);delete o._h;delete o.km;delete o.eta;return o}
-const drvStamp=()=>new Date().toISOString().replace(/[-:T]/g,'').slice(0,14);
-function drvPayload(){return JSON.stringify({app:'sindbad-oman',version:2,exported:new Date().toISOString(),sites:sites.map(slim),regions,kpis,types:customTypes,services:customServices,labels,icons:customIcons,tables:savedTables,contact})}
-async function drvCall(body,ms){
-  const ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),ms||60000);
-  try{
-    const r=await fetch(drv.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(body),redirect:'follow',signal:ctl.signal});
-    const j=await r.json();if(!j.ok)throw new Error(j.error||'خطأ غير معروف من Drive');return j;
-  }finally{clearTimeout(tm)}
+function idbDo(mode,fn){return new Promise((res,rej)=>{const q=indexedDB.open('oman-sync',1);q.onupgradeneeded=()=>q.result.createObjectStore('kv');q.onerror=()=>rej(q.error);q.onsuccess=()=>{const db=q.result,tx=db.transaction('kv',mode),r=fn(tx.objectStore('kv'));tx.oncomplete=()=>{db.close();res(r&&r.result)};tx.onerror=()=>rej(tx.error)}})}
+const curShared=()=>({rows:sites.map(slim),regions,kpis,types:customTypes,services:customServices,labels,icons:customIcons,tables:savedTables,contact});
+const drvCore=()=>JSON.stringify(curShared());
+let lastCore='';
+function mergeShared(L,R){
+  const by=(a,b)=>{const m=new Map();(b||[]).forEach(x=>x&&m.set(x.id,x));(a||[]).forEach(x=>x&&m.set(x.id,x));return[...m.values()]};
+  return {rows:by(L.rows,R.rows||R.sites),regions:by(L.regions,R.regions),kpis:by(L.kpis,R.kpis),types:by(L.types,R.types),services:by(L.services,R.services),tables:by(L.tables,R.tables),labels:Object.assign({},R.labels,L.labels),icons:Object.assign({},R.icons,L.icons),contact:Object.assign({},R.contact,L.contact)};
 }
-const drvErr=e=>e&&e.name==='AbortError'?'انتهت مهلة الاتصال':(e&&e.message==='Failed to fetch'?'تعذّر الاتصال (تحقق من الرابط/الإنترنت، أو أن الصفحة تُفتح من ملف مستقل)':(e&&e.message)||'خطأ');
 function applyShared(d){
   customTypes=Array.isArray(d.types)?d.types:[];
   customTypes.forEach(t=>{TYPES[t.id]={label:t.label,color:t.color,icon:IC[t.icon]||IC.pin,syn:[norm(t.label)]};if(!TYPE_IDS.includes(t.id))TYPE_IDS.push(t.id)});
   customServices=Array.isArray(d.services)?d.services:[];customServices.forEach(x=>SERV[x.id]=x.label);
-  sites=(d.sites||[]).map(s=>prep(Object.assign({photos:[],web:'',wa:'',ig:''},s)));
+  sites=(d.rows||d.sites||[]).map(s=>prep(Object.assign({photos:[],web:'',wa:'',ig:''},s)));
   regions=(Array.isArray(d.regions)&&d.regions.length)?d.regions:deriveRegions();
+  sites.forEach(ensureRegionFor);
   if(Array.isArray(d.kpis)&&d.kpis.length)kpis=d.kpis;
   if(d.labels&&typeof d.labels==='object')labels=d.labels;
   customIcons=(d.icons&&typeof d.icons==='object')?d.icons:{};
@@ -1723,62 +1735,165 @@ function applyShared(d){
   rebuildMarkers();kpiBuilt='';persist(true);applyLabels();
   closePop();update(false);renderKPIs();tourCards();updTrip();
 }
-let drvTimer=null,drvBusy=false;
-function drvSchedule(){
-  if(!drvOn()||!drv.autoSave||!admin)return;
-  clearTimeout(drvTimer);
-  drvTimer=setTimeout(async()=>{
-    try{await drvSave(false);toast('تم حفظ التعديلات في Drive')}
-    catch(e){toast(e&&e.conflict?'يوجد إصدار أحدث في Drive — افتح «Drive» واجلبه أولًا':'تعذّر الحفظ في Drive: '+drvErr(e))}
-  },25000);
-}
-async function drvSave(force){
-  if(!drvOn())throw new Error('لم يُضبط رابط Drive');
-  if(!sites.length)throw new Error('لا توجد مواقع للحفظ (لن أستبدل بياناتك في Drive بنسخة فارغة)');
-  if(!force){const m=await drvCall({action:'drive_meta'});if(m.name&&m.name!==drv.ver){const e=new Error('يوجد إصدار في Drive مختلف عمّا لديك');e.conflict=true;throw e}}
-  const name='sindbad_data_'+drvStamp()+'.json',j=await drvCall({action:'drive_save',name,content:drvPayload()},120000);
-  drv.ver=j.name||name;persist(true);return j;
-}
-async function drvLoad(force){
-  if(!drvOn())throw new Error('لم يُضبط رابط Drive');
-  const m=await drvCall({action:'drive_meta'});
-  if(!m.name)return {empty:true};
-  if(!force&&m.name===drv.ver&&sites.length)return {same:true,name:m.name};
-  const j=await drvCall({action:'drive_latest'},120000);
-  applyShared(JSON.parse(j.content));drv.ver=j.name;persist(true);
-  return {loaded:true,name:j.name,n:sites.length};
-}
-async function drvAutoLoad(){
-  if(!drvOn()||!drv.autoLoad)return;
-  const empty=!sites.length;if(empty)showNotice('جارٍ جلب البيانات من Drive…',60000);
-  try{
-    const r=await drvLoad(false);
+window.DS=(function(){
+  const LK={pend:KEY+'-drv-pend',seen:KEY+'-drv-seen',ts:KEY+'-drv-ts'};
+  const g=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
+  const p=(k,v)=>{try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(e){}};
+  const DEBOUNCE=1800,RETRY=[5000,15000,45000];
+  let timer=0,rt=0,fails=0,inflight=false,chain=Promise.resolve(),forceNext=false;
+  const D={applying:false};
+  let el=document.getElementById('dsb');
+  if(!el){el=document.createElement('div');el.id='dsb';el.setAttribute('role','status');el.setAttribute('aria-live','polite');
+    el.innerHTML='<span class="dsd"></span><span class="dst"></span><button type="button" hidden>↩ تراجع</button>';document.body.appendChild(el)}
+  const tx=el.querySelector('.dst'),ub=el.querySelector('button');
+  ub.onclick=e=>{e.stopPropagation();undo()};
+  const hm=()=>new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});
+  const badge=(st,t)=>{el.dataset.s=st;tx.textContent=t};
+  const offWhy=()=>!DU.get()?'لم يُدخل رابط Apps Script':!DRV_RE.test(DU.get())?'الرابط غير صالح (انسخ رابط /exec كاملًا)':!TK.get()?'لم يُدخل رمز الحماية Token':'المزامنة متوقفة';
+  const offBadge=()=>badge('off','☁️ غير مربوط بـ Drive — '+offWhy()+' · اضغط للإعداد');
+  const on=()=>drvOn();
+  el.onclick=()=>{
+    if(el.dataset.s==='off'){admin?driveForm():needAdmin(driveForm)}
+    else if(el.dataset.s==='fail'&&on()){clearTimeout(rt);run(()=>sync())}
+  };
+  async function post(body,unload){
+    const payload=JSON.stringify(Object.assign({},body,{token:TK.get()}));
+    const o={method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:payload,redirect:'follow'};
+    let to=0;
+    if(unload){if(new Blob([payload]).size<60000)o.keepalive=true}
+    else if(window.AbortController){const ac=new AbortController();o.signal=ac.signal;to=setTimeout(()=>ac.abort(),45000)}
+    try{
+      const r=await fetch(DU.get(),o);let j;
+      try{j=await r.json()}catch(e){throw new Error('الرد ليس من تطبيق الويب. تأكد أن الرابط ينتهي بـ /exec')}
+      if(j.conflict){const er=new Error('conflict');er.conflict=true;throw er}
+      if(!j.ok){const er=new Error(j.error||'رفض الخادم الطلب');er.auth=j.auth===false;throw er}
+      return j;
+    }finally{clearTimeout(to)}
+  }
+  const run=fn=>{chain=chain.then(fn,fn);return chain};
+  const backup=async json=>{try{await idbDo('readwrite',st=>st.put({ts:Date.now(),data:json},'pre-sync'))}catch(e){toast('تعذّر حفظ نسخة ما قبل المزامنة')}};
+  function undo(){
+    idbDo('readonly',st=>st.get('pre-sync')).then(pr=>{
+      if(!pr){toast('لا توجد نسخة سابقة للتراجع');return}
+      askConfirm('التراجع عن آخر تحديث من Drive؟ ستُرسل النسخة المسترجعة إلى Drive كتعديل جديد.',()=>{
+        D.applying=true;try{applyShared(JSON.parse(pr.data))}finally{D.applying=false}
+        lastCore=drvCore();ub.hidden=true;D.bump();toast('تم التراجع');
+      });
+    }).catch(()=>toast('تعذّر قراءة النسخة السابقة'));
+  }
+  function fail(kind,msg){
+    fails++;badge('fail',msg||'❌ فشل الحفظ — سيعاد المحاولة');
+    if(navigator.onLine===false)return;
+    clearTimeout(rt);rt=setTimeout(()=>run(()=>kind==='pull'?sync():push()),RETRY[Math.min(fails-1,2)]);
+  }
+  async function push(unload,retried){
+    if(!on()||!g(LK.pend))return;
+    if(inflight&&!unload)return;
+    if(!sites.length){p(LK.pend,null);badge('ok','لا بيانات للحفظ');return}
+    inflight=true;
+    const ts=+g(LK.ts)||Date.now(),json=JSON.stringify(Object.assign({app:'sindbad-oman',version:3,ts,exported:new Date().toISOString()},curShared()));
+    badge('saving','⏳ جارٍ الحفظ…');
+    try{
+      const j=await post({action:'drive_save',auto:true,baseTs:+g(LK.seen)||0,force:forceNext||undefined,ts,content:json},unload);
+      forceNext=false;fails=0;p(LK.seen,String(Math.max(+g(LK.seen)||0,+j.ts||ts)));
+      if((+g(LK.ts)||ts)===ts){p(LK.pend,null);badge('ok','✅ تم الحفظ '+hm())}
+      else{badge('saving','⏳ جارٍ الحفظ…');clearTimeout(timer);timer=setTimeout(()=>run(()=>push()),DEBOUNCE)}
+    }catch(e){
+      if(e.conflict&&!retried){inflight=false;try{await pull()}catch(e2){fail('pull','❌ تعذّر جلب Drive');return}return push(false,true)}
+      if(e.auth)badge('fail','❌ رمز الحماية غير صحيح — راجع إعدادات الربط');
+      else if(e.conflict)fail('push','❌ تعارض مع نسخة أحدث — سيعاد المحاولة');
+      else fail('push');
+    }finally{inflight=false}
+  }
+  async function pull(){
+    const j=await post({action:'drive_latest'});
+    let d=null,bad=false;
+    if(j.content){try{d=JSON.parse(j.content);if(!d||!Array.isArray(d.rows||d.sites))throw 0}catch(_){d=null;bad=true}}
+    if(!d){if(sites.length)p(LK.pend,'1');if(bad){forceNext=true;toast('ملف Drive غير صالح — بقيت بياناتك المحلية وستُرسل')}return}
+    const rts=+d.ts||+j.ts||0,seen=sites.length?(+g(LK.seen)||0):0;let pend=!!g(LK.pend);
+    if(!seen&&!pend&&(+g(LK.ts)||0)>rts)pend=true;
+    if(rts>seen){
+      const before=drvCore();await backup(before);
+      pend=pend||!!g(LK.pend);
+      D.applying=true;
+      try{
+        if(pend){applyShared(mergeShared(curShared(),d));p(LK.ts,String(Date.now()))}
+        else{applyShared(d);p(LK.ts,String(rts))}
+      }catch(err){try{applyShared(JSON.parse(before))}catch(_){}D.applying=false;throw err}
+      finally{D.applying=false}
+      lastCore=drvCore();p(LK.seen,String(rts));
+      if(pend)p(LK.pend,'1');else p(LK.pend,null);
+      ub.hidden=false;
+      toast(pend?'تم دمج تعديلاتك مع نسخة Drive':'تم تحديث البيانات من Drive — '+sites.length+' موقع');
+    }else if(!pend)p(LK.pend,null);
+    if(!g(LK.pend))badge('ok','✅ متزامن مع Drive '+hm());
+  }
+  async function sync(){
+    if(!on())return offBadge();
+    const empty=!sites.length;if(empty)showNotice('جارٍ جلب البيانات من Drive…',60000);
+    badge('saving','⏳ جلب أحدث نسخة…');
+    try{await pull()}catch(e){
+      if(empty)$('#notice').classList.remove('on');
+      if(e.auth)return badge('fail','❌ رمز الحماية غير صحيح — راجع إعدادات الربط');
+      return fail('pull','❌ تعذّر جلب Drive — سيعاد المحاولة');
+    }
     if(empty)$('#notice').classList.remove('on');
-    if(r.loaded)toast('تم تحديث البيانات من Drive — '+r.n+' موقع');
-  }catch(e){if(empty)$('#notice').classList.remove('on');toast('تعذّر الجلب من Drive'+(sites.length?'، عُرضت النسخة المحفوظة':'')+' — '+drvErr(e))}
-}
+    if(g(LK.pend))await push();
+  }
+  D.bump=()=>{p(LK.ts,String(Date.now()));D.touch(true)};
+  D.touch=force=>{
+    if(D.applying)return;
+    p(LK.pend,'1');if(!force)p(LK.ts,String(Date.now()));
+    if(!on())return offBadge();
+    badge('saving','⏳ جارٍ الحفظ…');clearTimeout(timer);timer=setTimeout(()=>run(()=>push()),DEBOUNCE);
+  };
+  D.start=()=>{lastCore=drvCore();if(!on())return offBadge();run(()=>sync())};
+  D.test=async()=>{const r=await post({action:'diag'});return r};
+  const flush=unload=>{clearTimeout(timer);if(g(LK.pend)&&on()&&!inflight)push(unload)};
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')flush(true)});
+  addEventListener('pagehide',()=>flush(true));
+  addEventListener('beforeunload',()=>flush(true));
+  addEventListener('online',()=>{fails=0;clearTimeout(rt);if(on())run(()=>sync())});
+  return D;
+})();
 function driveForm(){
-  openModal(`<h3>Google Drive — حفظ وجلب البيانات <button class="tbtn mx" style="width:36px;height:36px" aria-label="إغلاق">${svg('x')}</button></h3>
-  <p class="hint" style="margin:-4px 0 10px">تُحفظ بياناتك في مجلد Drive، وتُجلب تلقائيًا عند فتح الصفحة فتبقى الصفحة نفسها خفيفة. الصق رابط تطبيق الويب (ينتهي بـ <b dir="ltr">/exec</b>) بعد نشر ملف Code.gs.</p>
-  <div class="frm"><div class="f w">رابط Apps Script (/exec)<input id="dvU" dir="ltr" value="${esc(drv.url)}" placeholder="https://script.google.com/macros/s/…/exec"></div></div>
-  <label class="tgck" style="margin:6px 0"><input type="checkbox" id="dvL"${drv.autoLoad?' checked':''}> جلب أحدث نسخة تلقائيًا عند فتح الصفحة</label>
-  <label class="tgck" style="margin:6px 0"><input type="checkbox" id="dvS"${drv.autoSave?' checked':''}> حفظ تعديلات المدير في Drive تلقائيًا (بعد 25 ثانية من آخر تعديل)</label>
-  <p class="hint" id="dvInfo">${drvOn()?'النسخة الحالية: '+esc(drv.ver||'غير محدّدة بعد'):'لم يُضبط الرابط بعد.'} · عدد المواقع هنا: ${sites.length}</p>
-  <div class="mrow" style="flex-wrap:wrap"><button class="btn" id="dvLoad" type="button">${svg('upload')}جلب من Drive الآن</button><button class="btn pri" id="dvSave" type="button" style="flex:none">${svg('dl')}حفظ في Drive الآن</button></div>`,c=>{
+  openModal(`<h3>Google Drive — المزامنة التلقائية <button class="tbtn mx" style="width:36px;height:36px" aria-label="إغلاق">${svg('x')}</button></h3>
+  <p class="hint" style="margin:-4px 0 10px">تُحفظ كل إضافة أو تعديل أو حذف في Drive تلقائيًا، وتُجلب أحدث نسخة عند فتح الصفحة. الرابط والرمز يُحفظان في هذا المتصفح فقط.</p>
+  <div class="frm"><div class="f w">رابط Apps Script (/exec)<input id="dvU" dir="ltr" value="${esc(DU.get())}" placeholder="https://script.google.com/macros/s/…/exec"></div>
+  <div class="f w">رمز الحماية Token (16 خانة فأكثر)<input id="dvT" dir="ltr" type="password" autocomplete="off" value="${esc(TK.get())}"></div></div>
+  <label class="tgck" style="margin:6px 0"><input type="checkbox" id="dvA"${DRV_AUTO.get()?' checked':''}> المزامنة التلقائية (حفظ + جلب)</label>
+  <p class="hint" id="dvInfo"></p>
+  <div class="mrow" style="flex-wrap:wrap"><button class="btn" id="dvTest" type="button">اختبار الاتصال</button><button class="btn pri" id="dvSave" type="button" style="flex:none">${svg('check')}حفظ الإعداد وبدء المزامنة</button></div>
+  <h4 class="dayh" style="margin-top:14px">رمز الربط السريع (لنقل الإعداد بين المتصفحات)</h4>
+  <p class="hint">الرمز كلمة سر — لا تُرسله في مجموعات.</p>
+  <div class="mrow" style="flex-wrap:wrap"><button class="btn" id="dvCopy" type="button">${svg('copy')}نسخ رمز الربط</button></div>
+  <div class="frm"><div class="f w">الصق رمز الربط هنا<input id="dvQ" dir="ltr" placeholder="MD1.…"></div></div>
+  <div class="mrow"><button class="btn" id="dvApply" type="button">تطبيق الرمز</button></div>`,c=>{
     const info=t=>{$('#dvInfo').textContent=t};
-    const take=()=>{const u=$('#dvU').value.trim();if(u&&!DRV_RE.test(u)){toast('الرابط غير صالح — يجب أن ينتهي بـ /exec');return false}drv.url=u;drv.autoLoad=$('#dvL').checked;drv.autoSave=$('#dvS').checked;persist(true);return true};
-    $('#dvU').onchange=$('#dvL').onchange=$('#dvS').onchange=take;
-    $('#dvLoad').onclick=async()=>{
-      if(!take()||!drvOn())return;
-      const go=async()=>{info('جارٍ الجلب…');try{const r=await drvLoad(true);info(r.empty?'لا توجد ملفات في المجلد بعد.':'تم الجلب: '+r.n+' موقع ('+r.name+')');if(r.loaded)toast('تم جلب البيانات')}catch(e){info('تعذّر الجلب: '+drvErr(e))}};
-      sites.length?askConfirm('سيتم استبدال بياناتك الحالية في هذه الصفحة بآخر نسخة من Drive. متابعة؟',go):go();
+    const take=()=>{
+      const u=$('#dvU').value.trim(),t=$('#dvT').value.trim();
+      if(u&&!DRV_RE.test(u)){toast('الرابط غير صالح — انسخ رابط /exec كاملًا');return false}
+      DU.set(u);TK.set(t);DRV_AUTO.set($('#dvA').checked);return true;
     };
-    $('#dvSave').onclick=async()=>{
-      if(!take()||!drvOn())return;
-      const go=async f=>{info('جارٍ الحفظ…');try{const j=await drvSave(f);info('تم الحفظ: '+j.name);toast('تم الحفظ في Drive')}catch(e){
-        if(e&&e.conflict)askConfirm('يوجد في Drive إصدار مختلف عمّا لديك. حفظ نسختك سيتجاوزه (النسخ القديمة تبقى في المجلد). متابعة؟',()=>go(true));
-        else info('تعذّر الحفظ: '+drvErr(e))}};
-      go(false);
+    $('#dvSave').onclick=()=>{if(!take())return;if(!drvOn()){info('أدخل الرابط والرمز معًا ليبدأ الربط');DS.start();return}info('تم الحفظ — جارٍ المزامنة…');DS.start();toast('بدأت المزامنة')};
+    $('#dvTest').onclick=async()=>{
+      if(!take())return;if(!drvOn()){info('أدخل الرابط والرمز أولًا');return}
+      info('جارٍ الاختبار…');
+      try{const r=await DS.test();info(r.folderAccess?('✅ الاتصال سليم'+(r.tokenConfigured?'':' — لكن TOKEN غير مضبوط في Script properties')+(r.dataFileExists?' · ملف البيانات موجود':' · لا يوجد ملف بيانات بعد')):'❌ لا يستطيع السكربت الوصول للمجلد — شغّل دالة من المحرر ووافق على الصلاحيات')}
+      catch(e){info('❌ '+(e&&e.name==='AbortError'?'انتهت المهلة':(e&&e.message)||'فشل الاتصال')+(e&&e.message==='Failed to fetch'?' — تحقق من الرابط/الإنترنت، أو افتح الصفحة كملف مستقل':''))}
+    };
+    $('#dvCopy').onclick=()=>{
+      const u=DU.get(),t=TK.get();if(!u||!t){toast('أدخل الرابط والرمز واحفظ أولًا');return}
+      const code='MD1.'+btoa(unescape(encodeURIComponent(JSON.stringify({u,t}))));
+      try{navigator.clipboard.writeText(code).then(()=>toast('تم نسخ رمز الربط — عامله ككلمة سر'),()=>$('#dvQ').value=code)}catch(e){$('#dvQ').value=code}
+    };
+    $('#dvApply').onclick=()=>{
+      try{
+        const v=$('#dvQ').value.trim();if(!/^MD1\./.test(v))throw 0;
+        const o=JSON.parse(decodeURIComponent(escape(atob(v.slice(4)))));
+        if(!DRV_RE.test(o.u||'')||!o.t)throw 0;
+        DU.set(o.u);TK.set(o.t);DRV_AUTO.set(true);$('#dvU').value=o.u;$('#dvT').value=o.t;info('تم تطبيق الرمز — جارٍ المزامنة…');DS.start();toast('تم الربط');
+      }catch(e){toast('رمز الربط غير صالح')}
     };
   });
 }
@@ -2377,7 +2492,7 @@ $('#mdl').addEventListener('pointerdown',e=>{if(e.target.id==='mdl')closeModal()
 function setAdmin(v){admin=v;document.body.classList.toggle('admin',v);try{sessionStorage.setItem('oman-admin',v?'1':'0')}catch(e){}$('#adminBtn').classList.toggle('on',v);if(pop.classList.contains('on')&&selectedId){const s=siteById(selectedId);s&&openPop(s)}renderKPIs()}
 $('#adminBtn').onclick=()=>{if(admin){setAdmin(false);toast('تم الخروج من وضع المدير');return}pinModal()};
 $$('#adminbar .abtn').forEach(b=>{
-  const map2={addSite:['plusc','إضافة موقع'],addKpi:['tag','إضافة مؤشر KPI'],regions:['landmark','إدارة المناطق والولايات'],labels:['edit','تعديل العناوين'],icons:['img','إدارة الأيقونات'],geo:['code','قاعدة GeoJSON'],imp:['upload','استيراد البيانات'],exp:['dl','تصدير البيانات'],drv:['upload','Google Drive (حفظ وجلب)'],logout:['out','خروج']};
+  const map2={addSite:['plusc','إضافة موقع'],addKpi:['tag','إضافة مؤشر KPI'],regions:['landmark','إدارة المناطق والولايات'],labels:['edit','تعديل العناوين'],icons:['img','إدارة الأيقونات'],geo:['code','قاعدة GeoJSON'],imp:['upload','استيراد البيانات'],exp:['dl','تصدير البيانات'],drv:['upload','Google Drive (المزامنة)'],logout:['out','خروج']};
   const m=map2[b.dataset.a];b.innerHTML=svg(m[0])+m[1];
   b.onclick=()=>({addSite:()=>siteForm(),regions:()=>regionsForm(),labels:()=>setEditLabels(!document.body.classList.contains('editlabels')),addKpi:kpiForm,icons:iconForm,geo:geoForm,imp:importForm,exp:exportForm,drv:driveForm,logout:()=>{setAdmin(false)}})[b.dataset.a]();
 });
@@ -2782,7 +2897,7 @@ new ResizeObserver(()=>map.invalidateSize()).observe(mapwrap);
   addEventListener('scroll',()=>{ty=Math.min(scrollY,900)},{passive:true});
   (function lp(){cx+=(tx-cx)*.06;cy+=(ty-cy)*.1;sc.style.setProperty('--mx',cx.toFixed(3));sc.style.setProperty('--sy',cy.toFixed(1));requestAnimationFrame(lp)})();
 })();
-drvAutoLoad();
+DS.start();
 })();
 </script>
 </body>
