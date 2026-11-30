@@ -1096,7 +1096,7 @@ const DEFAULT_KPIS=[
 const saved=store.get(KEY,null)||window.__SEED||{};
 /* Google Drive (مزامنة تلقائية): الرابط والرمز يُحفظان في localStorage فقط ولا يدخلان الملف المنزَّل.
    لربط كل المتصفحات: افتح الملف بـ Notepad، ابحث عن DRV_PRESET وضع الرابط والرمز بين علامتي الاقتباس ثم احفظ بترميز UTF-8 (لا ترسل الملف لأحد بعد ذلك). */
-const DRV_PRESET={url:'',token:''};
+const DRV_PRESET={url:'https://script.google.com/macros/s/AKfycbwVXe6m4ofmwSIYKIw3AsTNj72VhQQ5p6d7EPkg9WoH_yHcYXld5jNyWIG3kndlX9rnKg/exec',token:'Mar1time-Dash-8472-xKq27'};
 const DRV_RE=/^https:\/\/script\.google(usercontent)?\.com\/\S+$/;
 const lsx={get(k){try{return localStorage.getItem(k)||''}catch(e){return''}},set(k,v){try{v?localStorage.setItem(k,v):localStorage.removeItem(k)}catch(e){}}};
 const DU={get:()=>lsx.get(KEY+'-drv-url'),set:v=>lsx.set(KEY+'-drv-url',v)};
