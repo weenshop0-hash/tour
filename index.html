@@ -1096,7 +1096,7 @@ const DEFAULT_KPIS=[
 const saved=store.get(KEY,null)||window.__SEED||{};
 /* Google Drive (مزامنة تلقائية): الرابط والرمز يُحفظان في localStorage فقط ولا يدخلان الملف المنزَّل.
    لربط كل المتصفحات: افتح الملف بـ Notepad، ابحث عن DRV_PRESET وضع الرابط والرمز بين علامتي الاقتباس ثم احفظ بترميز UTF-8 (لا ترسل الملف لأحد بعد ذلك). */
-const DRV_PRESET={url:'https://script.google.com/macros/s/AKfycby5Lzy4XM2nuwVTSVbQ3PaAE8doBZdfTmTzzsgeyikdBHaf_bQFtHFwlCn0uDVCJooAwg/exec',token:'Mar1time-Dash-8472-xKq27'};
+const DRV_PRESET={url:'',token:''};
 const DRV_RE=/^https:\/\/script\.google(usercontent)?\.com\/\S+$/;
 const lsx={get(k){try{return localStorage.getItem(k)||''}catch(e){return''}},set(k,v){try{v?localStorage.setItem(k,v):localStorage.removeItem(k)}catch(e){}}};
 const DU={get:()=>lsx.get(KEY+'-drv-url'),set:v=>lsx.set(KEY+'-drv-url',v)};
@@ -1839,6 +1839,7 @@ window.DS=(function(){
     }
     if(empty)$('#notice').classList.remove('on');
     if(g(LK.pend))await push();
+    setTimeout(()=>{shrinkIcons();migratePhotos()},1500);
   }
   D.bump=()=>{p(LK.ts,String(Date.now()));D.touch(true)};
   D.touch=force=>{
@@ -1849,6 +1850,7 @@ window.DS=(function(){
   };
   D.start=()=>{lastCore=drvCore();if(!on())return offBadge();run(()=>sync())};
   D.test=async()=>{const r=await post({action:'diag'});return r};
+  D.call=body=>{if(!on())return Promise.reject(new Error('غير مربوط بـ Drive'));return post(body)};
   const flush=unload=>{clearTimeout(timer);if(g(LK.pend)&&on()&&!inflight)push(unload)};
   document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')flush(true)});
   addEventListener('pagehide',()=>flush(true));
@@ -2281,7 +2283,7 @@ function art(type,v,seed){
   return artCache[key]='data:image/svg+xml;utf8,'+encodeURIComponent(o);
 }
 function siteImages(s){
-  const own=(s.photos||[]).filter(Boolean).slice(0,4);
+  const own=(s.photos||[]).filter(Boolean).slice(0,4).map(photoSrc);
   if(own.length)return {imgs:own,demo:false};
   return {imgs:[0,1,2,3].map(v=>art(s.type,v,s.id)),demo:true};
 }
@@ -2505,7 +2507,37 @@ function pickDone(ll){picking=false;$('#map').classList.remove('picking');$('#no
 function cancelPick(){picking=false;$('#map').classList.remove('picking');$('#notice').classList.remove('on')}
 
 /* ضغط الصورة قبل الحفظ */
-function readImg(file,max=900){return new Promise((res,rej)=>{const fr=new FileReader();fr.onerror=rej;fr.onload=()=>{const im=new Image();im.onerror=rej;im.onload=()=>{const k=Math.min(1,max/Math.max(im.width,im.height));const c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);res(c.toDataURL('image/jpeg',.8))};im.src=fr.result};fr.readAsDataURL(file)})}
+/* الصور: تُرفع إلى Drive كملفات منفصلة ويُحفظ في البيانات مرجع قصير فقط (drive:ID) — فلا تثقل الصفحة ولا ملف البيانات */
+const photoSrc=p=>(typeof p==='string'&&p.startsWith('drive:'))?'https://drive.google.com/thumbnail?id='+encodeURIComponent(p.slice(6))+'&sz=w1000':p;
+function shrinkImg(src,max){return new Promise((res,rej)=>{const im=new Image();im.onerror=rej;im.onload=()=>{const k=Math.min(1,max/Math.max(im.width,im.height));const c=document.createElement('canvas');c.width=Math.max(1,Math.round(im.width*k));c.height=Math.max(1,Math.round(im.height*k));c.getContext('2d').drawImage(im,0,0,c.width,c.height);res(c.toDataURL('image/png'))};im.src=src})}
+let shrinking=false;
+async function shrinkIcons(){
+  if(shrinking)return;shrinking=true;let ch=false;
+  try{
+    for(const t of Object.keys(customIcons)){
+      const v=customIcons[t];if(!/^data:image\/(png|jpeg|webp)/.test(v||'')||v.length<14000)continue;
+      try{const nv=await shrinkImg(v,128);if(nv&&nv.length<v.length*.8){customIcons[t]=nv;ch=true}}catch(e){}
+    }
+    if(ch){refreshMarkerIcons();renderList();persist();toast('تم تقليص حجم الأيقونات تلقائيًا')}
+  }finally{shrinking=false}
+}
+async function uploadPhoto(dataUrl){
+  const j=await DS.call({action:'photo_save',name:'p_'+Date.now().toString(36)+'.jpg',mime:'image/jpeg',data:dataUrl.split(',')[1]});
+  return 'drive:'+j.id;
+}
+let migrating=false;
+async function migratePhotos(){
+  if(migrating||!drvOn())return;migrating=true;let n=0;
+  try{
+    for(const s of sites){
+      for(let i=0;i<(s.photos||[]).length;i++){
+        const v=s.photos[i];if(!/^data:image\//.test(v||''))continue;
+        try{s.photos[i]=await uploadPhoto(v);n++}catch(e){return}
+      }
+    }
+  }finally{migrating=false;if(n){persist();toast('تم نقل '+n+' صورة إلى Drive')}}
+}
+function readImg(file,max=800){return new Promise((res,rej)=>{const fr=new FileReader();fr.onerror=rej;fr.onload=()=>{const im=new Image();im.onerror=rej;im.onload=()=>{const k=Math.min(1,max/Math.max(im.width,im.height));const c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);res(c.toDataURL('image/jpeg',.72))};im.src=fr.result};fr.readAsDataURL(file)})}
 
 function siteForm(edit,pre){
   const s=edit||Object.assign({id:'u'+Date.now().toString(36),name:'',gov:'muscat',wil:'',area:'',type:'castle',lat:23.588,lng:58.383,desc:'',unesco:false,visit:60,photos:[],web:'',wa:'',ig:'',season:'',fee:'',hours:'',tags:[],kmO:0,etaO:0,hotel:'',hotelLink:'',accName:''},pre||{});
@@ -2591,11 +2623,14 @@ function siteForm(edit,pre){
     $('#fGm').addEventListener('input',e=>{const ll=parseLL(e.target.value);$('#gmHint').innerHTML=ll?`تم التعرّف على الموقع: <b dir="ltr">${ll.lat}, ${ll.lng}</b>`:(e.target.value.trim()?'<span style="color:#ff8a8a">تعذّر استخراج الإحداثيات</span>':'');if(ll)setLL(ll.lat,ll.lng)});
     const pvs=()=>{[['Web','fWeb',webUrl],['Wa','fWa',waUrl],['Ig','fIg',igUrl]].forEach(([k,id,fn])=>{const v=$('#'+id).value,u=fn(v);$('#pv'+k).innerHTML=!v.trim()?'':u?`الرابط الناتج: <a href="${esc(u)}" target="_blank" rel="noopener">${esc(u)}</a>`:'<span style="color:#ff8a8a">قيمة غير صالحة</span>'})};
     ['fWeb','fWa','fIg'].forEach(id=>$('#'+id).addEventListener('input',pvs));pvs();
-    const drawPh=()=>{$('#phs').innerHTML=[0,1,2,3].map(i=>photos[i]?`<div class="ph"><img src="${photos[i]}" alt=""><button class="x" data-x="${i}" type="button">${svg('x')}</button></div>`:`<div class="ph" data-add="${i}">${svg('camera')}</div>`).join('');
+    const drawPh=()=>{$('#phs').innerHTML=[0,1,2,3].map(i=>photos[i]?`<div class="ph"><img src="${photoSrc(photos[i])}" alt=""><button class="x" data-x="${i}" type="button">${svg('x')}</button></div>`:`<div class="ph" data-add="${i}">${svg('camera')}</div>`).join('');
       $$('[data-add]',c).forEach(b=>b.onclick=()=>{slot=photos.length;$('#fFile').click()});
       $$('[data-x]',c).forEach(b=>b.onclick=e=>{e.stopPropagation();photos.splice(+b.dataset.x,1);drawPh()})};
     drawPh();
-    $('#fFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f||photos.length>=4)return;try{photos.push(await readImg(f));drawPh()}catch(err){toast('تعذّر قراءة الصورة')}};
+    $('#fFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f||photos.length>=4)return;let du;try{du=await readImg(f)}catch(err){toast('تعذّر قراءة الصورة');return}
+      if(drvOn()){toast('جارٍ رفع الصورة إلى Drive…');try{photos.push(await uploadPhoto(du))}catch(err){photos.push(du);toast('تعذّر الرفع إلى Drive — حُفظت الصورة محليًا مؤقتًا')}}
+      else photos.push(du);
+      drawPh()};
     $('#cancelB').onclick=closeModal;
     $('#saveB').onclick=()=>{
       const name=$('#fN').value.trim(),lat=parseFloat($('#fLa').value),lng=parseFloat($('#fLo').value),wil=getW();
@@ -2648,7 +2683,7 @@ function iconForm(){
       $$('[data-rs]',c).forEach(b=>b.onclick=()=>{delete customIcons[b.dataset.rs];persist();draw();refreshMarkerIcons();renderList()})};
     draw();
     $('#icf').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f||!cur)return;if(f.size>300*1024){toast('الملف كبير (الحد 300KB)');return}
-      const fr=new FileReader();fr.onload=()=>{customIcons[cur]=fr.result;persist();draw();refreshMarkerIcons();renderList();toast('تم تحديث الأيقونة')};fr.readAsDataURL(f)};
+      const fr=new FileReader();fr.onload=async()=>{let v=fr.result;if(/^data:image\/(png|jpeg|webp)/.test(v)){try{v=await shrinkImg(v,128)}catch(e){}}customIcons[cur]=v;persist();draw();refreshMarkerIcons();renderList();toast('تم تحديث الأيقونة')};fr.readAsDataURL(f)};
     $('#icDone').onclick=closeModal;
   });
 }
