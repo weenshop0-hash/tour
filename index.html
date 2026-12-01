@@ -964,6 +964,9 @@ body:not(.admin) #gDl{display:none!important}
 .phc{margin-top:8px;padding:10px;border-radius:14px;background:var(--inbg);border:1px solid var(--stroke);display:flex;flex-direction:column;gap:8px}
 .phc[hidden],.phl[hidden]{display:none}
 .phb{display:flex;gap:8px;flex-wrap:wrap}.phl{display:flex;gap:8px}.phl input{flex:1;min-width:0}
+
+.hfnew,.hfk{display:flex;gap:8px;margin:0 0 10px}.hfk{margin:6px 0 0}.hfnew[hidden],.hfk[hidden]{display:none}.hfnew input,.hfk input{flex:1;min-width:0;border:1px solid var(--stroke);background:var(--inbg);border-radius:12px;padding:9px 11px;color:var(--text);outline:none}
+.hfnew input:focus,.hfk input:focus{border-color:var(--gold)}
 </style>
 </head>
 <body data-theme="night">
@@ -3642,6 +3645,13 @@ function heroTick(){
 })();
 
 /* نافذة المدير: إضافة/استبدال/ترتيب/حذف صور الواجهة */
+/* رابط صورة: مباشر أو رابط مشاركة Drive (يتحوّل إلى مرجع Drive) */
+function photoUrlParse(v){v=(v||'').trim();if(!v)return '';
+  const m=v.match(/drive\.google\.com\/file\/d\/([\w-]{10,})/)||v.match(/drive\.google\.com\/(?:open|uc|thumbnail)\?[^#]*\bid=([\w-]{10,})/);
+  if(m)return 'drive:'+m[1];
+  if(!/^https?:\/\//i.test(v)){if(/^[\w.-]+\.[a-z]{2,}\//i.test(v))v='https://'+v;else return ''}
+  try{new URL(v)}catch(e){return ''}
+  return v}
 function heroForm(){
   let rows=heroSlides.map(x=>Object.assign({},x)),busy=0;
   const iconOpts=cur=>HERO_ICONS.map(([k,n])=>`<option value="${k}"${k===cur?' selected':''}>${n}</option>`).join('');
@@ -3659,25 +3669,30 @@ function heroForm(){
         <input class="hfS" placeholder="وصف قصير" value="${esc(r.s||'')}" maxlength="70">
         <div class="hfa">
           <select class="hfI" aria-label="الأيقونة">${iconOpts(r.ic||'compass')}</select>
-          <label class="mini" title="استبدال الصورة">${svg('upload')}<input type="file" class="hfRep" accept="image/*" hidden></label>
+          <label class="mini" title="استبدال بصورة من جهازك">${svg('upload')}<input type="file" class="hfRep" accept="image/*" hidden></label>
+          <button class="mini" data-m="lk" type="button" title="استبدال برابط صورة">${svg('link')}</button>
           <button class="mini" data-m="up" type="button" title="تقديم" ${i?'':'disabled'}>↑</button>
           <button class="mini" data-m="dn" type="button" title="تأخير" ${i<rows.length-1?'':'disabled'}>↓</button>
           <button class="mini dng" data-m="del" type="button" title="حذف">${svg('trash')}</button>
         </div>
+        <div class="hfk" hidden><input class="hfU" dir="ltr" inputmode="url" placeholder="رابط الصورة https://…"><button class="mini ok" data-m="lkok" type="button">تطبيق</button></div>
       </div></div>`).join(''):'<p class="hint" style="text-align:center;padding:18px 0">لا توجد صور بعد — اضغط «إضافة صور» واختر صورًا واقعية عالية الدقة.</p>';
     $$('.hfr',L).forEach(el=>{
       const i=+el.dataset.i;
       $('.hfT',el).oninput=e=>{rows[i].t=e.target.value};$('.hfS',el).oninput=e=>{rows[i].s=e.target.value};$('.hfI',el).onchange=e=>{rows[i].ic=e.target.value};
       $('.hfRep',el).onchange=async e=>{const f=e.target.files[0];if(!f)return;busy++;st();try{Object.assign(rows[i],await pack(f))}catch(_){toast('تعذّر قراءة الصورة')}busy--;st();draw()};
-      $$('[data-m]',el).forEach(b=>b.onclick=()=>{const m=b.dataset.m;if(m==='del')rows.splice(i,1);else{const j=m==='up'?i-1:i+1;[rows[i],rows[j]]=[rows[j],rows[i]]}draw()});
+      const lkApply=()=>{const u=photoUrlParse($('.hfU',el).value);if(!u){toast('أدخل رابط صورة صحيحًا (يبدأ بـ https://)');return}rows[i].img=u;delete rows[i]._pv;draw()};
+      $('.hfU',el).addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();lkApply()}});
+      $$('[data-m]',el).forEach(b=>b.onclick=()=>{const m=b.dataset.m;if(m==='lk'){const k=$('.hfk',el);k.hidden=!k.hidden;if(!k.hidden)$('.hfU',el).focus();return}if(m==='lkok'){lkApply();return}if(m==='del')rows.splice(i,1);else{const j=m==='up'?i-1:i+1;[rows[i],rows[j]]=[rows[j],rows[i]]}draw()});
     });
     $('#hfCnt').textContent=rows.length+' / '+HERO_MAX;
   };
   const st=()=>{const b=$('#hfSave');if(b){b.disabled=!!busy;b.textContent=busy?'جارٍ رفع الصور…':'حفظ'}};
   openModal(`<h3>صور الواجهة (الثيم) <button class="tbtn mx" style="width:36px;height:36px" aria-label="إغلاق">${svg('x')}</button></h3>
   <p class="hint">أضف صورًا واقعية (الأفضل أفقية وعالية الدقة). تُضغط تلقائيًا${drvOn()?' وتُرفع إلى Drive فلا تُبطئ الصفحة.':'. اربط Drive أولًا حتى لا تمتلئ ذاكرة المتصفح.'} الصورة الأولى تظهر مفتوحة. <b id="hfCnt"></b></p>
+  <div class="hfnew" id="hfNew" hidden><input id="hfNU" dir="ltr" inputmode="url" placeholder="رابط الصورة https://… أو رابط مشاركة Drive"><button class="btn sm pri" id="hfNOk" type="button">إضافة</button></div>
   <div id="hfList" class="hfl"></div>
-  <div class="mrow"><label class="btn" id="hfAddL">${svg('plusc')}إضافة صور<input type="file" id="hfAdd" accept="image/*" multiple hidden></label><button class="btn pri" id="hfSave" type="button" style="flex:none">حفظ</button></div>`,c=>{
+  <div class="mrow"><label class="btn" id="hfAddL">${svg('plusc')}إضافة صور<input type="file" id="hfAdd" accept="image/*" multiple hidden></label><button class="btn" id="hfLk" type="button">${svg('link')}إضافة رابط صورة</button><button class="btn pri" id="hfSave" type="button" style="flex:none">حفظ</button></div>`,c=>{
     c.classList.add('hfm');draw();
     $('#hfAdd').onchange=async e=>{
       const fs=[...e.target.files].slice(0,HERO_MAX-rows.length);e.target.value='';
@@ -3686,6 +3701,9 @@ function heroForm(){
       for(const f of fs){try{const r=await pack(f);rows.push(Object.assign({id:'h'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),t:'',s:'',ic:'compass'},r));draw()}catch(_){toast('تعذّر قراءة إحدى الصور')}}
       busy--;st();draw();
     };
+    $('#hfLk').onclick=()=>{const n=$('#hfNew');n.hidden=!n.hidden;if(!n.hidden)$('#hfNU').focus()};
+    const addLink=()=>{if(rows.length>=HERO_MAX){toast('الحد الأقصى '+HERO_MAX+' صور');return}const u=photoUrlParse($('#hfNU').value);if(!u){toast('أدخل رابط صورة صحيحًا (يبدأ بـ https://)');return}rows.push({id:'h'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),t:'',s:'',ic:'compass',img:u});$('#hfNU').value='';$('#hfNew').hidden=true;draw()};
+    $('#hfNOk').onclick=addLink;$('#hfNU').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();addLink()}});
     $('#hfSave').onclick=()=>{
       heroSlides=rows.filter(r=>r.img).map(r=>({id:r.id||('h'+Date.now().toString(36)+Math.random().toString(36).slice(2,5)),img:r.img,t:(r.t||'').trim(),s:(r.s||'').trim(),ic:r.ic||'compass'}));
       heroI=0;persist();renderHero();closeModal();toast(heroSlides.length?'تم حفظ صور الواجهة':'أُزيلت صور الواجهة');
